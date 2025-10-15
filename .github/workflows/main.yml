@@ -1,0 +1,54 @@
+name: Monthly_15th_Bot_Skip_Holiday
+
+on:
+  schedule:
+    - cron: '0 9 15 * *'   # UTC 09:00 = 北京 17:00
+  workflow_dispatch:       # 手动测试按钮
+
+jobs:
+  send_bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 计算发送日（周末+法定假日跳过）
+        id: calc
+        run: |
+          export TZ='Asia/Shanghai'
+          today=$(date +%F)
+          fifteenth=$(date -d "${today:0:7}-15" +%F)
+          # 周末向前顺移
+          w=$(date -d "$fifteenth" +%u)
+          if [ $w -eq 6 ]; then
+            send=$(date -d "$fifteenth -1 day" +%F)
+          elif [ $w -eq 7 ]; then
+            send=$(date -d "$fifteenth -2 day" +%F)
+          else
+            send=$fifteenth
+          fi
+          # 跳过法定假日
+          while true; do
+            h=$(curl -s "https://dateapi.ryanxin.cn/api/isHoliday?date=$send" | jq -r '.isHoliday')
+            if [ "$h" = "true" ]; then
+              send=$(date -d "$send +1 day" +%F)
+            else
+              break
+            fi
+          done
+          echo "sendDate=$send" >> $GITHUB_OUTPUT
+
+      - name: 今日若需发送则推送群消息
+        if: ${{ env.TODAY == steps.calc.outputs.sendDate }}
+        env:
+          WEBHOOK: ${{ secrets.QYWX_WEBHOOK }}
+          TODAY: ${{ env.TODAY }}
+        run: |
+          curl "$WEBHOOK" \
+            -H 'Content-Type: application/json' \
+            -d '{
+              "msgtype": "text",
+              "text": {
+                "content": "@全体 本月15号群通知（已自动避开周末&法定节假日）\n请大家查看群公告并完成对应任务，感谢！",
+                "mentioned_list": ["@all"]
+              }
+            }'
