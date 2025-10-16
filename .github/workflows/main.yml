@@ -38,11 +38,7 @@ jobs:
           echo "sendDate=$send" >> $GITHUB_OUTPUT
 
       - name: 今日若需发送则推送群消息
-        if: ${{ env.TODAY == steps.calc.outputs.sendDate }}
-        env:
-          WEBHOOK: ${{ secrets.QYWX_WEBHOOK }}
-          TODAY: ${{ env.TODAY }}
-        run: |
+            run: |
           curl "$WEBHOOK" \
             -H 'Content-Type: application/json' \
             -d '{
